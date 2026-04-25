@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard Low Ticket</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; background: #f4f5f7; color: #1a1a2e; min-height: 100vh; }
+
+  .header { background: #1a1a2e; color: white; padding: 18px 28px; display: flex; align-items: center; justify-content: space-between; }
+  .header h1 { font-size: 18px; font-weight: 600; }
+  .header-right { font-size: 12px; opacity: 0.7; }
+
+  .setup-bar { background: #fff3cd; border-bottom: 1px solid #ffc107; padding: 10px 28px; font-size: 13px; color: #856404; display: flex; align-items: center; gap: 10px; }
+  .setup-bar input { flex: 1; padding: 6px 10px; border: 1px solid #ffc107; border-radius: 6px; font-size: 13px; }
+  .setup-bar button { padding: 6px 16px; background: #1a1a2e; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; }
+
+  .container { padding: 20px 28px; max-width: 1200px; margin: 0 auto; }
+
+  /* KPIs */
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 24px; }
+  .kpi { background: white; border-radius: 10px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+  .kpi-label { font-size: 11px; color: #6b7280; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; }
+  .kpi-value { font-size: 24px; font-weight: 700; color: #1a1a2e; }
+  .kpi-sub { font-size: 11px; color: #9ca3af; margin-top: 4px; }
+  .kpi.accent { background: #1a1a2e; }
+  .kpi.accent .kpi-label { color: rgba(255,255,255,0.6); }
+  .kpi.accent .kpi-value { color: white; }
+  .kpi.accent .kpi-sub { color: rgba(255,255,255,0.4); }
+
+  /* Configs rápidas */
+  .config-row { display: flex; gap: 12px; margin-bottom: 24px; align-items: flex-end; flex-wrap: wrap; }
+  .cfg-group { display: flex; flex-direction: column; gap: 4px; }
+  .cfg-group label { font-size: 11px; color: #6b7280; }
+  .cfg-group input { padding: 8px 12px; border: 1px solid #e5e7eb; border-radius: 8px; font-size: 14px; width: 160px; }
+  .btn-calc { padding: 8px 20px; background: #2563eb; color: white; border: none; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 500; }
+
+  /* Cards de gráfico */
+  .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
+  .chart-card { background: white; border-radius: 10px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+  .chart-card.full { grid-column: 1 / -1; }
+  .card-title { font-size: 13px; font-weight: 600; color: #374151; margin-bottom: 16px; }
+  .chart-wrap { position: relative; width: 100%; }
+
+  /* Tabela criativos */
+  .table-card { background: white; border-radius: 10px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); margin-bottom: 24px; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 500px; }
+  th { font-size: 11px; color: #9ca3af; text-align: left; padding: 8px 12px; border-bottom: 1px solid #f3f4f6; font-weight: 500; }
+  td { padding: 10px 12px; border-bottom: 1px solid #f9fafb; color: #374151; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: #f9fafb; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 11px; font-weight: 500; }
+  .b-green { background: #dcfce7; color: #15803d; }
+  .b-yellow { background: #fef9c3; color: #a16207; }
+  .b-red { background: #fee2e2; color: #b91c1c; }
+
+  /* Loading */
+  .loading { text-align: center; padding: 60px; color: #9ca3af; font-size: 14px; }
+  .spinner { display: inline-block; width: 28px; height: 28px; border: 3px solid #e5e7eb; border-top-color: #2563eb; border-radius: 50%; animation: spin 0.8s linear infinite; margin-bottom: 12px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  @media (max-width: 640px) {
+    .charts-grid { grid-template-columns: 1fr; }
+    .charts-grid .chart-card.full { grid-column: 1; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>📊 Dashboard — Apostila Low Ticket</h1>
+  <span class="header-right" id="update-time">Aguardando dados...</span>
+</div>
+
+<div class="setup-bar" id="setup-bar">
+  ⚙️ Cole aqui a URL do seu Apps Script:
+  <input type="text" id="api-url" placeholder="https://script.google.com/macros/s/XXXXX/exec" />
+  <button onclick="loadData()">Carregar dados</button>
+</div>
+
+<div class="container">
+
+  <div class="config-row">
+    <div class="cfg-group">
+      <label>Preço da apostila (R$)</label>
+      <input type="number" id="preco" value="27" min="1">
+    </div>
+    <button class="btn-calc" onclick="recalcKPIs()">Recalcular KPIs</button>
+  </div>
+
+  <div id="main-content">
+    <div class="loading">
+      <div class="spinner"></div><br>
+      Cole a URL do Apps Script acima e clique em "Carregar dados"
+    </div>
+  </div>
+
+</div>
+
+<script>
+let state = null;
+let charts = {};
+
+function loadData() {
+  const url = document.getElementById('api-url').value.trim();
+  if (!url) { alert('Cole a URL do Apps Script!'); return; }
+  localStorage.setItem('lt_api_url', url);
+
+  document.getElementById('main-content').innerHTML = '<div class="loading"><div class="spinner"></div><br>Carregando dados da planilha...</div>';
+
+  fetch(url)
+    .then(r => r.json())
+    .then(data => {
+      state = data;
+      document.getElementById('update-time').textContent = 'Atualizado: ' + new Date().toLocaleTimeString('pt-BR');
+      document.getElementById('setup-bar').style.background = '#d1fae5';
+      document.getElementById('setup-bar').style.borderColor = '#10b981';
+      document.getElementById('setup-bar').style.color = '#065f46';
+      render();
+    })
+    .catch(err => {
+      document.getElementById('main-content').innerHTML = '<div class="loading" style="color:#dc2626">❌ Erro ao carregar. Verifique se a URL está correta e se a permissão está como "Qualquer pessoa".</div>';
+    });
+}
+
+function recalcKPIs() {
+  if (!state) return;
+  render();
+}
+
+function render() {
+  const preco = parseFloat(document.getElementById('preco').value) || 27;
+  const { totais, diario, vendas, criativos } = state;
+
+  const faturamento = totais.vendas * preco;
+  const fatLiquido  = faturamento - totais.gasto;
+  const roas        = totais.gasto > 0 ? faturamento / totais.gasto : 0;
+
+  const html = `
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-label">Investimento</div>
+        <div class="kpi-value">${fmtR(totais.gasto)}</div>
+        <div class="kpi-sub">Total gasto</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Compras (vendas)</div>
+        <div class="kpi-value">${totais.vendas}</div>
+        <div class="kpi-sub">apostilas vendidas</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">CPA</div>
+        <div class="kpi-value">${totais.vendas > 0 ? fmtR(totais.gasto / totais.vendas) : 'R$ —'}</div>
+        <div class="kpi-sub">custo por venda</div>
+      </div>
+      <div class="kpi accent">
+        <div class="kpi-label">Faturamento líquido</div>
+        <div class="kpi-value">${fmtR(fatLiquido)}</div>
+        <div class="kpi-sub">${fmtR(faturamento)} bruto</div>
+      </div>
+      <div class="kpi ${roas >= 2 ? '' : 'accent'}" style="${roas >= 2 ? 'border-left: 3px solid #10b981' : 'border-left: 3px solid #ef4444'}">
+        <div class="kpi-label">ROAS</div>
+        <div class="kpi-value" style="${roas >= 2 ? 'color:#15803d' : 'color:#b91c1c'}">${roas.toFixed(2)}x</div>
+        <div class="kpi-sub">${roas >= 2 ? 'Saudável' : 'Atenção'}</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Leads captados</div>
+        <div class="kpi-value">${totais.leads}</div>
+        <div class="kpi-sub">CPL: ${fmtR(totais.cpl)}</div>
+      </div>
+    </div>
+
+    <div class="charts-grid">
+      <div class="chart-card full">
+        <div class="card-title">Investimento, Compras e CPA por dia</div>
+        <div class="chart-wrap" style="height:260px"><canvas id="c-main" role="img" aria-label="Gráfico diário de investimento, compras e CPA">Sem dados.</canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="card-title">Leads por criativo (top 10)</div>
+        <div class="chart-wrap" style="height:${Math.max(200, criativos.length * 36)}px"><canvas id="c-leads" role="img" aria-label="Leads por criativo">Sem dados.</canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="card-title">Distribuição de investimento</div>
+        <div class="chart-wrap" style="height:260px"><canvas id="c-pie" role="img" aria-label="Distribuição de gasto">Sem dados.</canvas></div>
+      </div>
+    </div>
+
+    <div class="table-card">
+      <div class="card-title" style="margin-bottom:12px">Detalhamento por criativo</div>
+      <table>
+        <thead><tr>
+          <th>Criativo</th><th>Leads</th><th>% do total</th><th>Status estimado</th>
+        </tr></thead>
+        <tbody>${buildCriativoRows(criativos, totais.leads)}</tbody>
+      </table>
+    </div>
+  `;
+
+  document.getElementById('main-content').innerHTML = html;
+
+  setTimeout(() => {
+    buildMainChart(diario, vendas);
+    buildLeadsChart(criativos);
+    buildPieChart(criativos);
+  }, 100);
+}
+
+function buildCriativoRows(criativos, totalLeads) {
+  return criativos.map(c => {
+    const pct = totalLeads > 0 ? ((c.leads / totalLeads) * 100).toFixed(1) : '0';
+    const p = parseFloat(pct);
+    let badge, cls;
+    if (p >= 15) { badge = 'Top performer'; cls = 'b-green'; }
+    else if (p >= 5) { badge = 'Regular'; cls = 'b-yellow'; }
+    else { badge = 'Baixo volume'; cls = 'b-red'; }
+    return `<tr>
+      <td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${c.nome}">${c.nome}</td>
+      <td>${c.leads}</td>
+      <td>${pct}%</td>
+      <td><span class="badge ${cls}">${badge}</span></td>
+    </tr>`;
+  }).join('');
+}
+
+function buildMainChart(diario, vendas) {
+  destroyChart('main');
+  const labels = diario.map(d => d.data);
+  const gastos = diario.map(d => d.gasto);
+  const vendasMap = {};
+  vendas.forEach(v => { vendasMap[v.data] = v.vendas; });
+  const vendasArr = labels.map(l => vendasMap[l] || 0);
+  const cpaArr = labels.map((l, i) => vendasArr[i] > 0 ? Math.round((gastos[i] / vendasArr[i]) * 100) / 100 : 0);
+
+  charts['main'] = new Chart(document.getElementById('c-main'), {
+    data: {
+      labels,
+      datasets: [
+        { type: 'bar', label: 'Investimento (R$)', data: gastos, backgroundColor: '#3b82f6', borderRadius: 4, yAxisID: 'y' },
+        { type: 'bar', label: 'Vendas', data: vendasArr, backgroundColor: '#10b981', borderRadius: 4, yAxisID: 'y2' },
+        { type: 'line', label: 'CPA (R$)', data: cpaArr, borderColor: '#f59e0b', backgroundColor: 'transparent', pointBackgroundColor: '#f59e0b', tension: 0.3, yAxisID: 'y', borderWidth: 2, pointRadius: 4 },
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: true, position: 'top', labels: { font: { size: 11 }, padding: 16 } } },
+      scales: {
+        x: { ticks: { font: { size: 11 }, maxRotation: 45, autoSkip: false }, grid: { display: false } },
+        y: { position: 'left', ticks: { font: { size: 11 }, callback: v => 'R$' + v }, grid: { color: 'rgba(0,0,0,0.05)' } },
+        y2: { position: 'right', ticks: { font: { size: 11 } }, grid: { display: false } },
+      }
+    }
+  });
+}
+
+function buildLeadsChart(criativos) {
+  destroyChart('leads');
+  const colors = ['#3b82f6','#10b981','#f59e0b','#ef4444','#8b5cf6','#06b6d4','#ec4899','#84cc16','#f97316','#14b8a6'];
+  charts['leads'] = new Chart(document.getElementById('c-leads'), {
+    type: 'bar',
+    data: {
+      labels: criativos.map(c => c.nome.length > 28 ? c.nome.substring(0,26)+'…' : c.nome),
+      datasets: [{ data: criativos.map(c => c.leads), backgroundColor: colors, borderRadius: 4, label: 'Leads' }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, indexAxis: 'y',
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { font: { size: 11 } }, grid: { color: 'rgba(0,0,0,0.05)' } },
+        y: { ticks: { font: { size: 10 } }, grid: { display: false } },
+      }
+    }
+  });
+}
+
+function buildPieChart(criativos) {
+  destroyChart('pie');
+  const colors = ['#3b82f6','#10b981','#f59e0b','#ef4444','#8b5cf6','#06b6d4','#ec4899','#84cc16','#f97316','#14b8a6'];
+  charts['pie'] = new Chart(document.getElementById('c-pie'), {
+    type: 'doughnut',
+    data: {
+      labels: criativos.map(c => c.nome.length > 22 ? c.nome.substring(0,20)+'…' : c.nome),
+      datasets: [{ data: criativos.map(c => c.leads), backgroundColor: colors, borderWidth: 2, borderColor: '#fff' }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, cutout: '58%',
+      plugins: { legend: { display: true, position: 'right', labels: { font: { size: 10 }, padding: 8, boxWidth: 12 } } }
+    }
+  });
+}
+
+function destroyChart(id) {
+  if (charts[id]) { charts[id].destroy(); delete charts[id]; }
+}
+
+function fmtR(n) {
+  return 'R$ ' + Number(n).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+// Recupera URL salva
+window.onload = () => {
+  const saved = localStorage.getItem('lt_api_url');
+  if (saved) document.getElementById('api-url').value = saved;
+};
+</script>
+</body>
+</html>
